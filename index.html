@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farmaish POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { background: #0f172a; color: #f1f5f9; font-family: 'Segoe UI', sans-serif; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-print, #receipt-print * { visibility: visible; }
+      #receipt-print { position: fixed; left: 0; top: 0; width: 80mm; }
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ─── MENU DATA ────────────────────────────────────────────────────────────────
+const MENU_ITEMS = [
+  // Veg Starters
+  { id: 'vs1', name: 'Veg Manchuria', category: 'Veg Starters', price: 120, is_veg: true },
+  { id: 'vs2', name: 'Gobi 65', category: 'Veg Starters', price: 120, is_veg: true },
+  { id: 'vs3', name: 'Gobi Chilli', category: 'Veg Starters', price: 140, is_veg: true },
+  { id: 'vs4', name: 'Paneer 65', category: 'Veg Starters', price: 160, is_veg: true },
+  { id: 'vs5', name: 'Chilli Paneer', category: 'Veg Starters', price: 180, is_veg: true },
+  // Non Veg Starters
+  { id: 'ns1', name: 'Chicken 65', category: 'Non Veg Starters', price: 160, is_veg: false },
+  { id: 'ns2', name: 'Chicken Manchuria', category: 'Non Veg Starters', price: 160, is_veg: false },
+  { id: 'ns3', name: 'Chilli Chicken', category: 'Non Veg Starters', price: 180, is_veg: false },
+  { id: 'ns4', name: 'Chicken Lollipop', category: 'Non Veg Starters', price: 180, is_veg: false },
+  { id: 'ns5', name: 'Chicken Kabab', category: 'Non Veg Starters', price: 160, is_veg: false },
+  { id: 'ns6', name: 'Chicken Roast', category: 'Non Veg Starters', price: 160, is_veg: false },
+  { id: 'ns7', name: 'Chicken Fry', category: 'Non Veg Starters', price: 160, is_veg: false },
+  { id: 'ns8', name: 'Chicken Majestic', category: 'Non Veg Starters', price: 220, is_veg: false },
+  { id: 'ns9', name: 'Apollo Chicken', category: 'Non Veg Starters', price: 220, is_veg: false },
+  { id: 'ns10', name: 'Crispy Chicken', category: 'Non Veg Starters', price: 220, is_veg: false },
+  // Veg Curries
+  { id: 'vc1', name: 'Dal Fry', category: 'Veg Curries', price: 120, is_veg: true },
+  { id: 'vc2', name: 'Mix Veg', category: 'Veg Curries', price: 120, is_veg: true },
+  { id: 'vc3', name: 'Palak Paneer', category: 'Veg Curries', price: 160, is_veg: true },
+  { id: 'vc4', name: 'Paneer Butter Masala', category: 'Veg Curries', price: 180, is_veg: true },
+  { id: 'vc5', name: 'Kadai Paneer', category: 'Veg Curries', price: 180, is_veg: true },
+  { id: 'vc6', name: 'Kaju Paneer', category: 'Veg Curries', price: 200, is_veg: true },
+  // Non Veg Curries
+  { id: 'nc1', name: 'Chicken Curry', category: 'Non Veg Curries', price: 150, is_veg: false },
+  { id: 'nc2', name: 'Chicken Masala', category: 'Non Veg Curries', price: 160, is_veg: false },
+  { id: 'nc3', name: 'Chicken Korma', category: 'Non Veg Curries', price: 160, is_veg: false },
+  { id: 'nc4', name: 'Kadai Chicken', category: 'Non Veg Curries', price: 160, is_veg: false },
+  { id: 'nc5', name: 'Dum Ka Chicken', category: 'Non Veg Curries', price: 160, is_veg: false },
+  { id: 'nc6', name: 'Butter Chicken B/L', category: 'Non Veg Curries', price: 180, is_veg: false },
+  { id: 'nc7', name: 'Chicken Begum Bahar', category: 'Non Veg Curries', price: 180, is_veg: false },
+  // Breads
+  { id: 'br1', name: 'Phulka', category: 'Breads', price: 12, is_veg: true },
+  { id: 'br2', name: 'Wheat Laccha Paratha', category: 'Breads', price: 25, is_veg: true },
+  { id: 'br3', name: 'Wheat Butter Paratha', category: 'Breads', price: 30, is_veg: true },
+  { id: 'br4', name: 'Desi Ghee Ka Paratha', category: 'Breads', price: 30, is_veg: true },
+  { id: 'br5', name: 'Rumali Roti', category: 'Breads', price: 15, is_veg: true },
+  // Noodles (variants)
+  { id: 'no1', name: 'Veg Soft Noodles', category: 'Noodles', has_variants: true, half_price: 80, full_price: 150, is_veg: true },
+  { id: 'no2', name: 'Egg Soft Noodles', category: 'Noodles', has_variants: true, half_price: 90, full_price: 160, is_veg: false },
+  { id: 'no3', name: 'Chicken Soft Noodles', category: 'Noodles', has_variants: true, half_price: 100, full_price: 180, is_veg: false },
+  { id: 'no4', name: 'Shazwan Noodles', category: 'Noodles', has_variants: true, half_price: 100, full_price: 180, is_veg: false },
+  // Fried Rice (variants)
+  { id: 'fr1', name: 'Veg Fried Rice', category: 'Fried Rice', has_variants: true, half_price: 90, full_price: 160, is_veg: true },
+  { id: 'fr2', name: 'Egg Fried Rice', category: 'Fried Rice', has_variants: true, half_price: 90, full_price: 160, is_veg: false },
+  { id: 'fr3', name: 'Chicken Fried Rice', category: 'Fried Rice', has_variants: true, half_price: 100, full_price: 180, is_veg: false },
+  { id: 'fr4', name: 'Chi. Shazwan Fried Rice', category: 'Fried Rice', has_variants: true, half_price: 120, full_price: 200, is_veg: false },
+  { id: 'fr5', name: 'Zeera Fried Rice', category: 'Fried Rice', price: 120, is_veg: true },
+  // Veg & Egg Biryanis (variants)
+  { id: 'vb1', name: 'Veg Biryani', category: 'Veg & Egg Biryanis', has_variants: true, half_price: 120, full_price: 199, is_veg: true },
+  { id: 'vb2', name: 'Egg Biryani', category: 'Veg & Egg Biryanis', has_variants: true, half_price: 120, full_price: 199, is_veg: false },
+  // Non Veg Biryanis
+  { id: 'nb1', name: 'Chicken Biryani Mini', category: 'Non Veg Biryanis', price: 140, is_veg: false },
+  { id: 'nb2', name: 'Chicken Biryani Regular', category: 'Non Veg Biryanis', price: 250, is_veg: false },
+  { id: 'nb3', name: 'Chicken Biryani Family', category: 'Non Veg Biryanis', price: 550, is_veg: false },
+  { id: 'nb4', name: 'Mutton Biryani Mini', category: 'Non Veg Biryanis', price: 200, is_veg: false },
+  { id: 'nb5', name: 'Mutton Biryani Regular', category: 'Non Veg Biryanis', price: 300, is_veg: false },
+  { id: 'nb6', name: 'Mutton Biryani Family', category: 'Non Veg Biryanis', price: 700, is_veg: false },
+  // Tandoori Chicken (variants)
+  { id: 'tc1', name: 'Tandoori Chicken', category: 'Tandoori Chicken', has_variants: true, half_price: 200, full_price: 380, is_veg: false },
+  { id: 'tc2', name: 'Al Fahaam Chicken', category: 'Tandoori Chicken', has_variants: true, half_price: 220, full_price: 400, is_veg: false },
+  // Desserts
+  { id: 'ds1', name: 'Qubani Ka Meetha', category: 'Desserts', price: 40, is_veg: true },
+  { id: 'ds2', name: 'Double Ka Meetha', category: 'Desserts', price: 40, is_veg: true },
+  { id: 'ds3', name: 'Phirni', category: 'Desserts', price: 40, is_veg: true },
+  { id: 'ds4', name: 'Kaddu Ki Kheer', category: 'Desserts', price: 40, is_veg: true },
+];
+
+const CATEGORIES = [
+  'Veg Starters', 'Non Veg Starters', 'Veg Curries', 'Non Veg Curries',
+  'Breads', 'Noodles', 'Fried Rice', 'Veg & Egg Biryanis',
+  'Non Veg Biryanis', 'Tandoori Chicken', 'Desserts'
+];
+
+const THANK_YOU = [
+  "Thank you for dining with us!",
+  "Please visit again!",
+  "Your satisfaction is our pride!",
+  "We hope to serve you again soon!",
+  "Thank you for choosing Farmaish!",
+  "Have a wonderful day!"
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function formatDate(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()}`;
+}
+function formatTime(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  const h = d.getHours(), m = d.getMinutes();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  return `${p(h % 12 || 12)}:${p(m)} ${ampm}`;
+}
+function generateBillNumber() {
+  const d = new Date();
+  const date = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  const rand = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+  return `FM-${date}-${rand}`;
+}
+function cls(...args) {
+  return args.filter(Boolean).join(' ');
+}
+function saveOrders(orders) {
+  localStorage.setItem('farmaish_orders', JSON.stringify(orders));
+}
+function loadOrders() {
+  try { return JSON.parse(localStorage.getItem('farmaish_orders') || '[]'); } catch { return []; }
+}
+
+// ─── VARIANT SELECTOR MODAL ───────────────────────────────────────────────────
+function VariantSelector({ item, onClose, onSelect }) {
+  if (!item) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={onClose}>
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-80 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 mb-1">
+          <div className={cls("w-4 h-4 rounded-sm border flex items-center justify-center", item.is_veg ? "border-green-500" : "border-red-500")}>
+            <div className={cls("w-2 h-2 rounded-full", item.is_veg ? "bg-green-500" : "bg-red-500")} />
+          </div>
+          <h2 className="text-slate-100 font-semibold text-lg">{item.name}</h2>
+        </div>
+        <p className="text-slate-400 text-sm mb-4">Select portion size</p>
+        <div className="grid grid-cols-2 gap-3">
+          {[['half', item.half_price], ['full', item.full_price]].map(([v, price]) => (
+            <button key={v} onClick={() => onSelect(v)}
+              className="h-24 flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 hover:border-amber-500 hover:bg-amber-500/10 transition-all">
+              <span className="text-slate-100 font-bold text-lg capitalize">{v}</span>
+              <span className="text-amber-400 font-bold text-xl">₹{price}</span>
+            </button>
+          ))}
+        </div>
+        <button onClick={onClose} className="mt-4 w-full py-2 text-slate-400 hover:text-slate-200 text-sm">Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── RECEIPT MODAL ────────────────────────────────────────────────────────────
+function Receipt({ order, onClose }) {
+  const receiptRef = useRef(null);
+  const printFrameRef = useRef(null);
+  if (!order) return null;
+  const msg = THANK_YOU[Math.floor(Math.random() * THANK_YOU.length)];
+
+  const handlePrint = () => {
+    const content = receiptRef.current;
+    if (!content) return;
+    let f = printFrameRef.current;
+    if (!f) {
+      f = document.createElement('iframe');
+      f.style.cssText = 'position:absolute;top:-9999px;left:-9999px;width:80mm;height:0;';
+      document.body.appendChild(f);
+      printFrameRef.current = f;
+    }
+    const doc = f.contentDocument || f.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><title>Receipt</title><style>
+      @page{size:80mm auto;margin:0}
+      *{margin:0;padding:0;box-sizing:border-box}
+      body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;font-weight:600;width:80mm;padding:6px 8px;background:#fff;color:#000;line-height:1.35}
+      .center{text-align:center}.bold{font-weight:800}.dashed{border-top:1px dashed #444;margin:5px 0}
+      .row{display:flex;justify-content:space-between;font-size:12px;margin:2px 0}
+      .ihead{display:flex;font-size:12px;font-weight:700;border-bottom:1px solid #333;padding-bottom:2px;margin-bottom:3px}
+      .irow{display:flex;font-size:12px;margin:2px 0}
+      .f1{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:3px}
+      .w8{width:30px;text-align:center}.w14{width:55px;text-align:right}
+      .total{display:flex;justify-content:space-between;font-size:14px;font-weight:800;border-top:1px solid #333;margin-top:4px;padding-top:4px}
+    </style></head><body>${content.innerHTML}</body></html>`);
+    doc.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-sm shadow-2xl">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-emerald-400 text-lg">✓</span>
+          <h2 className="text-slate-100 font-semibold text-lg">Order Complete</h2>
+        </div>
+        <p className="text-slate-400 text-sm mb-4">Bill #{order.bill_number} saved successfully.</p>
+
+        {/* Receipt Preview */}
+        <div ref={receiptRef} className="bg-white text-black rounded-lg p-4 text-xs font-mono overflow-auto max-h-80">
+          <div className="center mb-2">
+            <div className="bold" style={{fontSize:'16px'}}>🍽️ FARMAISH</div>
+            <div style={{fontSize:'10px',color:'#555'}}>Restaurant & Cafe</div>
+            <div style={{fontSize:'10px',color:'#777',marginTop:'2px'}}>
+              <div>FSSAI: 23622028000187</div>
+              <div>Ph: 9742645678</div>
+            </div>
+          </div>
+          <div className="dashed" />
+          <div style={{fontSize:'11px',marginBottom:'5px'}}>
+            <div className="row"><span>Bill No:</span><span className="bold">{order.bill_number}</span></div>
+            <div className="row"><span>Date:</span><span>{order.date}</span></div>
+            <div className="row"><span>Time:</span><span>{order.time}</span></div>
+          </div>
+          <div className="dashed" />
+          <div className="ihead">
+            <span className="f1">Item</span><span className="w8">Qty</span><span className="w14">Amt</span>
+          </div>
+          {order.items.map((item, i) => (
+            <div key={i} className="irow">
+              <span className="f1">{item.name}</span>
+              <span className="w8 text-center">{item.quantity}</span>
+              <span className="w14 text-right">₹{item.total.toFixed(2)}</span>
+            </div>
+          ))}
+          <div className="dashed" />
+          <div style={{fontSize:'11px'}}>
+            <div className="row"><span>Subtotal:</span><span>₹{order.subtotal.toFixed(2)}</span></div>
+            <div className="total"><span>TOTAL:</span><span>₹{order.total.toFixed(2)}</span></div>
+            <div className="row" style={{marginTop:'3px'}}><span>Payment:</span><span>{order.payment_method}</span></div>
+          </div>
+          <div className="dashed" />
+          <div className="center" style={{fontSize:'10px',marginTop:'4px'}}>
+            <div style={{fontStyle:'italic'}}>{msg}</div>
+            <div style={{color:'#777',marginTop:'4px'}}>*** Thank You ***</div>
+          </div>
+        </div>
+
+        <div className="flex gap-2 mt-4">
+          <button onClick={onClose} className="flex-1 py-2 border border-slate-700 text-slate-300 rounded-lg hover:bg-slate-800 transition-colors text-sm">Close</button>
+          <button onClick={handlePrint} className="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded-lg transition-colors text-sm flex items-center justify-center gap-2">
+            🖨️ Print Receipt
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN POS APP ─────────────────────────────────────────────────────────────
+function App() {
+  const [selectedCategory, setSelectedCategory] = useState('Veg Starters');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cartItems, setCartItems] = useState([]);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [variantItem, setVariantItem] = useState(null);
+  const [completedOrder, setCompletedOrder] = useState(null);
+  const [tab, setTab] = useState('pos'); // 'pos' | 'orders'
+  const [orders, setOrders] = useState(loadOrders);
+
+  const filteredItems = MENU_ITEMS.filter(item => {
+    const catMatch = item.category === selectedCategory;
+    const searchMatch = !searchQuery || item.name.toLowerCase().includes(searchQuery.toLowerCase());
+    return catMatch && searchMatch;
+  });
+
+  const handleItemClick = (item) => {
+    if (item.has_variants) { setVariantItem(item); return; }
+    addToCart({ ...item, displayName: item.name, quantity: 1 });
+  };
+
+  const handleVariantSelect = (variant) => {
+    const price = variant === 'half' ? variantItem.half_price : variantItem.full_price;
+    const vName = variant === 'half' ? 'Half' : 'Full';
+    addToCart({ ...variantItem, price, displayName: `${variantItem.name} (${vName})`, quantity: 1 });
+    setVariantItem(null);
+  };
+
+  const addToCart = (item) => {
+    setCartItems(prev => {
+      const idx = prev.findIndex(ci => ci.displayName === item.displayName);
+      if (idx >= 0) {
+        const u = [...prev]; u[idx] = { ...u[idx], quantity: u[idx].quantity + 1 }; return u;
+      }
+      return [...prev, { ...item, quantity: 1 }];
+    });
+  };
+
+  const updateQty = (idx, qty) => {
+    if (qty <= 0) { setCartItems(prev => prev.filter((_, i) => i !== idx)); return; }
+    setCartItems(prev => { const u = [...prev]; u[idx].quantity = qty; return u; });
+  };
+
+  const subtotal = cartItems.reduce((s, i) => s + i.price * i.quantity, 0);
+
+  const handleCheckout = () => {
+    if (!cartItems.length) return;
+    const now = new Date();
+    const order = {
+      bill_number: generateBillNumber(),
+      date: formatDate(now),
+      time: formatTime(now),
+      items: cartItems.map(i => ({ name: i.displayName, price: i.price, quantity: i.quantity, total: i.price * i.quantity })),
+      subtotal,
+      total: subtotal,
+      payment_method: paymentMethod,
+      notes: orderNotes,
+    };
+    const updated = [order, ...orders];
+    setOrders(updated);
+    saveOrders(updated);
+    setCompletedOrder(order);
+    setCartItems([]);
+    setOrderNotes('');
+  };
+
+  const todayStr = formatDate(new Date());
+  const todayOrders = orders.filter(o => o.date === todayStr);
+  const todaySales = todayOrders.reduce((s, o) => s + o.total, 0);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col">
+      {/* Header */}
+      <header className="h-14 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between px-4 sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 bg-amber-500 rounded-xl flex items-center justify-center text-slate-900 font-bold text-sm">F</div>
+          <span className="font-bold text-slate-100">Farmaish POS</span>
+        </div>
+        <div className="flex gap-1">
+          {[['pos','🛒 POS'],['orders','📋 Orders']].map(([t, label]) => (
+            <button key={t} onClick={() => setTab(t)}
+              className={cls("px-3 py-1.5 rounded-lg text-sm font-medium transition-colors",
+                tab === t ? "bg-amber-500/20 text-amber-400" : "text-slate-400 hover:text-slate-200")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {tab === 'orders' ? (
+        // ─── ORDERS TAB ─────────────────────────────────────────────
+        <div className="p-4 max-w-3xl mx-auto w-full">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-slate-100">Order History</h2>
+            <div className="text-right">
+              <p className="text-xs text-slate-400">Today's Sales</p>
+              <p className="text-amber-400 font-bold">₹{todaySales.toFixed(2)}</p>
+            </div>
+          </div>
+          {orders.length === 0 ? (
+            <div className="text-center py-16 text-slate-500">No orders yet.</div>
+          ) : (
+            <div className="space-y-3">
+              {orders.map((o, i) => (
+                <div key={i} className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <span className="font-semibold text-slate-100">{o.bill_number}</span>
+                      <span className="ml-2 text-xs text-slate-400">{o.date} {o.time}</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-amber-400 font-bold">₹{o.total.toFixed(2)}</p>
+                      <p className="text-xs text-slate-400">{o.payment_method}</p>
+                    </div>
+                  </div>
+                  <div className="text-xs text-slate-400 space-y-0.5">
+                    {o.items.map((item, j) => (
+                      <div key={j} className="flex justify-between">
+                        <span>{item.name} × {item.quantity}</span>
+                        <span>₹{item.total.toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        // ─── POS TAB ─────────────────────────────────────────────────
+        <div className="flex-1 flex gap-4 p-4 overflow-hidden" style={{height:'calc(100vh - 56px)'}}>
+          {/* Left: Menu */}
+          <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+            {/* Search */}
+            <div className="relative mb-3">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+              <input
+                placeholder="Search menu items..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 bg-slate-800/50 border border-slate-700 text-slate-100 rounded-lg placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            {/* Categories */}
+            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide mb-3 flex-shrink-0">
+              {CATEGORIES.map(cat => (
+                <button key={cat} onClick={() => setSelectedCategory(cat)}
+                  className={cls(
+                    "px-3 py-2 rounded-xl border text-xs font-medium whitespace-nowrap transition-all",
+                    selectedCategory === cat
+                      ? "bg-amber-500 text-slate-900 border-amber-400"
+                      : "bg-slate-800/50 text-slate-300 border-slate-700 hover:bg-slate-700"
+                  )}>
+                  {cat}
+                </button>
+              ))}
+            </div>
+            {/* Items Grid */}
+            <div className="flex-1 overflow-y-auto">
+              {filteredItems.length === 0 ? (
+                <div className="flex items-center justify-center h-40 text-slate-500 text-sm">No items found</div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-4">
+                  {filteredItems.map(item => (
+                    <div key={item.id} onClick={() => handleItemClick(item)}
+                      className="bg-slate-800/60 border border-slate-700 rounded-xl overflow-hidden cursor-pointer hover:border-amber-500/50 hover:shadow-lg hover:scale-[1.02] transition-all duration-200">
+                      <div className="h-20 bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center relative">
+                        <span className="text-2xl opacity-30">🍽️</span>
+                        <div className={cls("absolute top-1.5 left-1.5 w-4 h-4 rounded-sm border flex items-center justify-center",
+                          item.is_veg ? "border-green-500 bg-slate-900/80" : "border-red-500 bg-slate-900/80")}>
+                          <div className={cls("w-2 h-2 rounded-full", item.is_veg ? "bg-green-500" : "bg-red-500")} />
+                        </div>
+                        {item.has_variants && (
+                          <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 bg-amber-500/90 rounded text-[9px] font-bold text-slate-900">H/F</div>
+                        )}
+                      </div>
+                      <div className="p-2.5">
+                        <p className="text-slate-100 text-xs font-medium truncate">{item.name}</p>
+                        <p className="text-amber-400 font-bold text-xs mt-1">
+                          {item.has_variants ? `₹${item.half_price}/₹${item.full_price}` : `₹${item.price}`}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Cart */}
+          <div className="w-72 xl:w-80 flex-shrink-0 flex flex-col bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            {/* Cart Header */}
+            <div className="p-4 border-b border-slate-800 flex items-center gap-2">
+              <span className="text-amber-400">🛒</span>
+              <h2 className="font-semibold text-slate-100">Current Order</h2>
+              <span className="ml-auto bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full text-xs">{cartItems.length}</span>
+            </div>
+            {/* Cart Items */}
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {cartItems.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-500 text-sm">
+                  <span className="text-3xl opacity-30 mb-2">🛒</span>
+                  No items in cart
+                </div>
+              ) : cartItems.map((item, idx) => (
+                <div key={idx} className="bg-slate-800/50 border border-slate-700 rounded-xl p-3">
+                  <div className="flex justify-between items-start mb-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-slate-100 text-sm font-medium truncate">{item.displayName}</p>
+                      <p className="text-amber-400 text-sm">₹{item.price}</p>
+                    </div>
+                    <button onClick={() => setCartItems(prev => prev.filter((_, i) => i !== idx))}
+                      className="text-slate-500 hover:text-red-400 p-1 transition-colors">✕</button>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => updateQty(idx, item.quantity - 1)} className="w-6 h-6 bg-slate-700 rounded-lg flex items-center justify-center hover:bg-slate-600">
+                        <span className="text-slate-300 text-sm font-bold">−</span>
+                      </button>
+                      <span className="text-slate-100 w-6 text-center font-medium text-sm">{item.quantity}</span>
+                      <button onClick={() => updateQty(idx, item.quantity + 1)} className="w-6 h-6 bg-slate-700 rounded-lg flex items-center justify-center hover:bg-slate-600">
+                        <span className="text-slate-300 text-sm font-bold">+</span>
+                      </button>
+                    </div>
+                    <span className="text-slate-100 font-semibold text-sm">₹{item.price * item.quantity}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {/* Notes */}
+            {cartItems.length > 0 && (
+              <div className="px-3 pb-2">
+                <textarea
+                  placeholder="Special instructions..."
+                  value={orderNotes}
+                  onChange={e => setOrderNotes(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg p-2 h-14 resize-none placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            )}
+            {/* Payment Method */}
+            {cartItems.length > 0 && (
+              <div className="px-3 pb-3">
+                <p className="text-xs text-slate-400 mb-2">Payment Method</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {['Cash','Card','UPI'].map(m => (
+                    <button key={m} onClick={() => setPaymentMethod(m)}
+                      className={cls("py-1.5 rounded-lg border text-xs font-medium transition-all",
+                        paymentMethod === m ? "bg-amber-500/20 border-amber-500 text-amber-400" : "bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600")}>
+                      {m === 'Cash' ? '💵' : m === 'Card' ? '💳' : '📱'} {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* Footer */}
+            <div className="p-3 border-t border-slate-800">
+              <div className="flex justify-between text-sm text-slate-400 mb-1">
+                <span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-slate-100 mb-3">
+                <span>Total</span><span className="text-amber-400 text-lg">₹{subtotal.toFixed(2)}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setCartItems([])} disabled={!cartItems.length}
+                  className="py-2 border border-slate-700 text-slate-300 rounded-lg hover:bg-slate-800 disabled:opacity-40 text-sm transition-colors">
+                  Clear
+                </button>
+                <button onClick={handleCheckout} disabled={!cartItems.length}
+                  className="py-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded-lg disabled:opacity-40 text-sm transition-colors">
+                  Checkout
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modals */}
+      {variantItem && <VariantSelector item={variantItem} onClose={() => setVariantItem(null)} onSelect={handleVariantSelect} />}
+      {completedOrder && <Receipt order={completedOrder} onClose={() => setCompletedOrder(null)} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
